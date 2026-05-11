@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import logging
+
+from app.application.ports import NotificationEmailRepository, TelegramChatRepository
+from app.domain.enums import CertificateStatus
+from app.domain.models import Host
+from app.infrastructure.notifications.smtp_notifier import SMTPNotifier
+from app.infrastructure.notifications.telegram_notifier import TelegramNotifier
+
+logger = logging.getLogger(__name__)
+
+
+class NotificationService:
+    def __init__(self, emails: NotificationEmailRepository, chats: TelegramChatRepository, smtp: SMTPNotifier, telegram: TelegramNotifier):
+        self.emails = emails
+        self.chats = chats
+        self.smtp = smtp
+        self.telegram = telegram
+
+    def notify_host_issue(self, host: Host) -> None:
+        if host.status not in {CertificateStatus.EXPIRING_SOON, CertificateStatus.EXPIRED, CertificateStatus.UNREACHABLE, CertificateStatus.ERROR}:
+            return
+        subject = self._subject(host)
+        message = self._message(host)
+        email_recipients = [recipient.email for recipient in self.emails.list_active()]
+        telegram_chats = [recipient.chat_id for recipient in self.chats.list_active()]
+        self.smtp.send(email_recipients, subject, message)
+        self.telegram.send(telegram_chats, message)
+        logger.info("Notification processed for host_id=%s status=%s", host.id, host.status)
+
+    def _subject(self, host: Host) -> str:
+        return f"MogoCert alert: {host.hostname}:{host.port} is {host.status}"
+
+    def _message(self, host: Host) -> str:
+        lines = [f"MogoCert certificate alert", f"Host: {host.hostname}:{host.port}", f"Status: {host.status}"]
+        if host.certificate_days_remaining is not None:
+            lines.append(f"Days remaining: {host.certificate_days_remaining}")
+        if host.certificate_issued_at is not None:
+            lines.append(f"Issued at: {host.certificate_issued_at.isoformat()}")
+        if host.certificate_expires_at is not None:
+            lines.append(f"Expires at: {host.certificate_expires_at.isoformat()}")
+        if host.last_checked_at is not None:
+            lines.append(f"Last checked at: {host.last_checked_at.isoformat()}")
+        if host.last_error:
+            lines.append(f"Last error: {host.last_error}")
+        return "\n".join(lines)

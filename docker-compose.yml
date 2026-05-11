@@ -1,0 +1,31 @@
+services:
+  mogocert:
+    build: .
+    container_name: mogocert
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      API_BEARER_TOKEN: ${API_BEARER_TOKEN:-changeme-internal-token}
+      DATABASE_PATH: ${DATABASE_PATH:-/data/mogocert.sqlite3}
+      CERT_EXPIRY_THRESHOLD_DAYS: ${CERT_EXPIRY_THRESHOLD_DAYS:-7}
+      SMTP_ENABLED: ${SMTP_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      TELEGRAM_ENABLED: ${TELEGRAM_ENABLED:-false}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FILE: ${LOG_FILE:-/data/logs/app.log}
+      LOG_MAX_BYTES: ${LOG_MAX_BYTES:-10485760}
+      LOG_BACKUP_COUNT: ${LOG_BACKUP_COUNT:-5}
+      APP_NAME: ${APP_NAME:-MogoCert}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+    volumes:
+      - mogocert_data:/data
+
+volumes:
+  mogocert_data:
