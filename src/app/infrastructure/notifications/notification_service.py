@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from app.application.ports import NotificationEmailRepository, TelegramChatRepository
 from app.domain.enums import CertificateStatus
@@ -25,9 +26,16 @@ class NotificationService:
         message = self._message(host)
         email_recipients = [recipient.email for recipient in self.emails.list_active()]
         telegram_chats = [recipient.chat_id for recipient in self.chats.list_active()]
-        self.smtp.send(email_recipients, subject, message)
-        self.telegram.send(telegram_chats, message)
+        self._send_safely("SMTP", host, lambda: self.smtp.send(email_recipients, subject, message))
+        self._send_safely("Telegram", host, lambda: self.telegram.send(telegram_chats, message))
         logger.info("Notification processed for host_id=%s status=%s", host.id, host.status)
+
+    def _send_safely(self, channel: str, host: Host, send: Callable[[], None]) -> None:
+        """Send through one channel without letting its failure block the others."""
+        try:
+            send()
+        except Exception:
+            logger.exception("%s notification failed for host_id=%s hostname=%s port=%s", channel, host.id, host.hostname, host.port)
 
     def _subject(self, host: Host) -> str:
         return f"MogoCert alert: {host.hostname}:{host.port} is {host.status}"

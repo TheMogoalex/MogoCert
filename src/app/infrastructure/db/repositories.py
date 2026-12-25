@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.domain.exceptions import DuplicateResourceError, ResourceNotFoundError
 from app.domain.models import CertificateCheckResult, Host, NotificationEmail, TelegramChat
@@ -34,7 +35,7 @@ class SQLAlchemyHostRepository:
         return [host_to_domain(row) for row in rows]
 
     def get_by_id(self, host_id: int) -> Host | None:
-        row = self.session.get(HostORM, host_id)
+        row = self.session.get(HostORM, host_id, populate_existing=True)
         return host_to_domain(row) if row else None
 
     def get_by_hostname_port(self, hostname: str, port: int) -> Host | None:
@@ -65,7 +66,7 @@ class SQLAlchemyHostRepository:
         self.session.commit()
 
     def update_check_result(self, host_id: int, result: CertificateCheckResult) -> Host:
-        row = self.session.get(HostORM, host_id)
+        row = self.session.get(HostORM, host_id, populate_existing=True)
         if row is None:
             raise ResourceNotFoundError("host")
         row.last_checked_at = result.checked_at
@@ -75,7 +76,14 @@ class SQLAlchemyHostRepository:
         row.status = result.status.value
         row.last_error = result.error
         row.updated_at = utc_now()
-        self.session.commit()
+        try:
+            self.session.commit()
+        except StaleDataError as exc:
+            self.session.rollback()
+            raise ResourceNotFoundError("host") from exc
+        except SQLAlchemyError:
+            self.session.rollback()
+            raise
         self.session.refresh(row)
         return host_to_domain(row)
 

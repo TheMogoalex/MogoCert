@@ -6,7 +6,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      API_BEARER_TOKEN: ${API_BEARER_TOKEN:-changeme-internal-token}
+      API_BEARER_TOKEN: "${API_BEARER_TOKEN:?Set API_BEARER_TOKEN in .env to a long random token}"
       DATABASE_PATH: ${DATABASE_PATH:-/data/mogocert.sqlite3}
       CERT_EXPIRY_THRESHOLD_DAYS: ${CERT_EXPIRY_THRESHOLD_DAYS:-7}
       SMTP_ENABLED: ${SMTP_ENABLED:-false}

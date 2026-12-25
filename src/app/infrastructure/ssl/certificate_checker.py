@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import socket
 import ssl
-import time
 from datetime import datetime
 
 from cryptography import x509
@@ -17,31 +16,21 @@ logger = logging.getLogger(__name__)
 
 
 class SSLCertificateChecker:
-    def __init__(self, threshold_days: int, retry_delays_seconds: list[int] | None = None, timeout_seconds: int = 15):
+    def __init__(self, threshold_days: int, timeout_seconds: int = 15):
         self.threshold_days = threshold_days
-        self.retry_delays_seconds = retry_delays_seconds or [300, 600]
         self.timeout_seconds = timeout_seconds
 
     def check(self, host: Host) -> CertificateCheckResult:
-        attempts = len(self.retry_delays_seconds) + 1
-        last_error: str | None = None
-        for attempt in range(attempts):
-            checked_at = utc_now()
-            try:
-                return self._check_once(host, checked_at)
-            except (socket.timeout, TimeoutError, OSError, ssl.SSLError) as exc:
-                last_error = self._safe_error(exc)
-                if attempt < len(self.retry_delays_seconds):
-                    delay = self.retry_delays_seconds[attempt]
-                    logger.warning("Certificate check failed for host_id=%s hostname=%s port=%s attempt=%s next_retry_seconds=%s", host.id, host.hostname, host.port, attempt + 1, delay)
-                    time.sleep(delay)
-                    continue
-                logger.warning("Certificate check marked as unreachable for host_id=%s hostname=%s port=%s attempts=%s", host.id, host.hostname, host.port, attempts)
-                return CertificateCheckResult(issued_at=None, expires_at=None, days_remaining=None, checked_at=utc_now(), status=CertificateStatus.UNREACHABLE, error=last_error)
-            except Exception as exc:
-                logger.exception("Unexpected certificate check error for host_id=%s hostname=%s port=%s", host.id, host.hostname, host.port)
-                return CertificateCheckResult(issued_at=None, expires_at=None, days_remaining=None, checked_at=checked_at, status=CertificateStatus.ERROR, error=self._safe_error(exc))
-        return CertificateCheckResult(issued_at=None, expires_at=None, days_remaining=None, checked_at=utc_now(), status=CertificateStatus.ERROR, error=last_error or "Unknown certificate check error")
+        """Check the host once. Retries are scheduled by CertificateCheckUseCase."""
+        checked_at = utc_now()
+        try:
+            return self._check_once(host, checked_at)
+        except OSError as exc:  # Includes timeouts, DNS failures and ssl.SSLError.
+            logger.warning("Host unreachable host_id=%s hostname=%s port=%s error=%s", host.id, host.hostname, host.port, self._safe_error(exc))
+            return CertificateCheckResult(issued_at=None, expires_at=None, days_remaining=None, checked_at=checked_at, status=CertificateStatus.UNREACHABLE, error=self._safe_error(exc))
+        except Exception as exc:
+            logger.exception("Unexpected certificate check error for host_id=%s hostname=%s port=%s", host.id, host.hostname, host.port)
+            return CertificateCheckResult(issued_at=None, expires_at=None, days_remaining=None, checked_at=checked_at, status=CertificateStatus.ERROR, error=self._safe_error(exc))
 
     def _check_once(self, host: Host, checked_at: datetime) -> CertificateCheckResult:
         context = ssl._create_unverified_context()

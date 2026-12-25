@@ -1,0 +1,4 @@
+# These files run inside the Linux container: CRLF line endings would break them.
+*.sh text eol=lf
+docker/crontab text eol=lf
+Dockerfile text eol=lf

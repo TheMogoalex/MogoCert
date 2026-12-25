@@ -62,7 +62,7 @@ The hexagonal architecture is intentionally pragmatic. There are ports, reposito
 
 ### Environment variables
 
-Copy `.env.example` to `.env` and set at least `API_BEARER_TOKEN` before using the API in a real environment.
+Copy `.env.example` to `.env` and set at least `API_BEARER_TOKEN` before starting the application. Docker Compose refuses to start while it is empty.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Copy `.env.example` to `.env` and set at least `API_BEARER_TOKEN` before using t
 | `SMTP_USERNAME` | empty | SMTP username. |
 | `SMTP_PASSWORD` | empty | SMTP password. |
 | `SMTP_FROM_EMAIL` | empty | Sender email address. |
-| `SMTP_USE_TLS` | `true` | Enables STARTTLS. |
+| `SMTP_USE_TLS` | `true` | Enables STARTTLS. The server certificate must be trusted and match `SMTP_HOST`. |
 | `TELEGRAM_ENABLED` | `true` | Enables or disables Telegram notifications. |
 | `TELEGRAM_BOT_TOKEN` | empty | Telegram bot token. |
 | `LOG_LEVEL` | `INFO` | Logging level. |
@@ -205,7 +205,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/notification-telegr
 
 ### Manual checks
 
-Run all active hosts and send notifications when needed. This is the default because it mirrors cron behavior:
+Run all active hosts and send notifications when needed. This is the default:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" "http://localhost:8000/checks/run"
@@ -229,7 +229,7 @@ Run a single host without sending notifications:
 curl -X POST -H "Authorization: Bearer $TOKEN" "http://localhost:8000/checks/hosts/1/run?notify=false"
 ```
 
-`notify=true` is the default for manual checks. It is reasonable for an internal monitoring tool because a manual run should behave like the daily cron job unless explicitly requested otherwise.
+`notify=true` is the default for manual checks. It is reasonable for an internal monitoring tool because a manual run should alert like the daily cron job unless explicitly requested otherwise. Unlike the cron job, manual checks try each host once and do not wait for retries.
 
 ### Certificate checks
 
@@ -246,7 +246,7 @@ Statuses:
 - `OK`: certificate is accessible and has more remaining days than the configured threshold.
 - `EXPIRING_SOON`: certificate is accessible and days remaining are less than or equal to the threshold.
 - `EXPIRED`: certificate is accessible but already expired.
-- `UNREACHABLE`: the host could not be reached after retries.
+- `UNREACHABLE`: the host could not be reached (after retries, in the daily check).
 - `ERROR`: an unexpected error happened during the check.
 
 ### Cron
@@ -257,16 +257,16 @@ Cron runs inside the Docker container every day at 01:00 UTC:
 0 1 * * *
 ```
 
-The cron command runs `scripts/check-certificates.sh`, which executes the same `CertificateCheckUseCase` used by manual endpoints. This keeps behavior consistent.
+The cron command runs `scripts/check-certificates.sh`, which executes the same `CertificateCheckUseCase` used by manual endpoints. The only difference is that the daily check also retries unreachable hosts.
 
 ### Retries
 
-Connection failures are retried centrally in the SSL checker:
+The daily check goes through all active hosts first and then retries only the unreachable ones, all together:
 
 - First retry after 5 minutes.
-- Second retry after 10 minutes.
+- Second retry 10 minutes after the first.
 
-If the host is still failing after retries, the result is stored as `UNREACHABLE` or `ERROR` depending on the failure type.
+The waits are shared, so they add up to 15 minutes at most no matter how many hosts are down. Hosts that still fail are stored as `UNREACHABLE`. Unexpected errors are stored as `ERROR` without retrying. Manual checks do not retry.
 
 ### Notifications
 
@@ -274,10 +274,10 @@ MogoCert sends notifications when:
 
 - The certificate has `CERT_EXPIRY_THRESHOLD_DAYS` or fewer days remaining.
 - The certificate has expired.
-- The host is unreachable after retries.
+- The host is unreachable (after retries, in the daily check).
 - A relevant unexpected error occurs.
 
-SMTP and Telegram can be enabled or disabled independently with `SMTP_ENABLED` and `TELEGRAM_ENABLED`.
+SMTP and Telegram can be enabled or disabled independently with `SMTP_ENABLED` and `TELEGRAM_ENABLED`. A failure in one channel or Telegram chat is logged and does not stop the others.
 
 During one execution, each host produces at most one notification. An expired certificate does not also generate an expiring-soon notification. Because the cron runs once per day, one alert per affected host per day is an acceptable tradeoff for a simple internal tool.
 
@@ -304,7 +304,7 @@ python -m pip install -e '.[dev]'
 pytest
 ```
 
-The tests cover bearer auth, host CRUD and validation, duplicate hosts, notification recipient CRUD, certificate status calculation, and `notify=false` behavior with mocked notifiers.
+The tests cover bearer auth, host CRUD and validation, duplicate hosts, notification recipient CRUD, certificate status calculation, `notify=false` behavior, retries, notification failures, and SMTP certificate verification.
 
 ### License
 
@@ -375,7 +375,7 @@ La arquitectura hexagonal se mantiene pragmática. Hay puertos, repositorios, ad
 
 ### Variables de entorno
 
-Copia `.env.example` a `.env` y define al menos `API_BEARER_TOKEN` antes de usar la API en un entorno real.
+Copia `.env.example` a `.env` y define al menos `API_BEARER_TOKEN` antes de arrancar la aplicación. Docker Compose se niega a arrancar si está vacío.
 
 | Variable | Valor por defecto | Descripción |
 | --- | --- | --- |
@@ -388,7 +388,7 @@ Copia `.env.example` a `.env` y define al menos `API_BEARER_TOKEN` antes de usar
 | `SMTP_USERNAME` | vacío | Usuario SMTP. |
 | `SMTP_PASSWORD` | vacío | Password SMTP. |
 | `SMTP_FROM_EMAIL` | vacío | Email remitente. |
-| `SMTP_USE_TLS` | `true` | Activa STARTTLS. |
+| `SMTP_USE_TLS` | `true` | Activa STARTTLS. El certificado del servidor debe ser de confianza y coincidir con `SMTP_HOST`. |
 | `TELEGRAM_ENABLED` | `true` | Activa o desactiva notificaciones Telegram. |
 | `TELEGRAM_BOT_TOKEN` | vacío | Token del bot de Telegram. |
 | `LOG_LEVEL` | `INFO` | Nivel de logging. |
@@ -518,7 +518,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/notification-telegr
 
 ### Comprobaciones manuales
 
-Lanzar la comprobación de todos los hosts activos y enviar notificaciones si procede. Este es el comportamiento por defecto porque replica el cron:
+Lanzar la comprobación de todos los hosts activos y enviar notificaciones si procede. Este es el comportamiento por defecto:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" "http://localhost:8000/checks/run"
@@ -542,7 +542,7 @@ Lanzar la comprobación de un host concreto sin enviar notificaciones:
 curl -X POST -H "Authorization: Bearer $TOKEN" "http://localhost:8000/checks/hosts/1/run?notify=false"
 ```
 
-`notify=true` es el valor por defecto para las comprobaciones manuales. Es una decisión razonable para una herramienta interna de monitorización porque una ejecución manual debería comportarse como el cron salvo que se indique lo contrario.
+`notify=true` es el valor por defecto para las comprobaciones manuales. Es una decisión razonable para una herramienta interna de monitorización porque una ejecución manual debería avisar como el cron salvo que se indique lo contrario. A diferencia del cron, las comprobaciones manuales prueban cada host una sola vez y no esperan reintentos.
 
 ### Certificados
 
@@ -559,7 +559,7 @@ Estados:
 - `OK`: certificado accesible y con más días restantes que el umbral configurado.
 - `EXPIRING_SOON`: certificado accesible y con días restantes menores o iguales al umbral.
 - `EXPIRED`: certificado accesible pero ya caducado.
-- `UNREACHABLE`: no se pudo acceder al host tras los reintentos.
+- `UNREACHABLE`: no se pudo acceder al host (tras los reintentos, en la comprobación diaria).
 - `ERROR`: ocurrió un error inesperado durante la comprobación.
 
 ### Cron
@@ -570,16 +570,16 @@ Cron se ejecuta dentro del contenedor Docker todos los días a la 01:00 UTC:
 0 1 * * *
 ```
 
-El cron ejecuta `scripts/check-certificates.sh`, que usa el mismo `CertificateCheckUseCase` que los endpoints manuales. Así el comportamiento es consistente.
+El cron ejecuta `scripts/check-certificates.sh`, que usa el mismo `CertificateCheckUseCase` que los endpoints manuales. La única diferencia es que la comprobación diaria también reintenta los hosts inaccesibles.
 
 ### Reintentos
 
-Los fallos de conexión se reintentan de forma centralizada en el comprobador SSL:
+La comprobación diaria recorre primero todos los hosts activos y después reintenta solo los inaccesibles, todos juntos:
 
 - Primer reintento tras 5 minutos.
-- Segundo reintento tras 10 minutos.
+- Segundo reintento 10 minutos después del primero.
 
-Si el host sigue fallando después de los reintentos, se guarda el resultado como `UNREACHABLE` o `ERROR` según el tipo de fallo.
+Las esperas son compartidas, así que suman 15 minutos como máximo sin importar cuántos hosts estén caídos. Los que siguen fallando se guardan como `UNREACHABLE`. Los errores inesperados se guardan como `ERROR` sin reintentar. Las comprobaciones manuales no reintentan.
 
 ### Notificaciones
 
@@ -587,10 +587,10 @@ MogoCert envía notificaciones cuando:
 
 - Quedan `CERT_EXPIRY_THRESHOLD_DAYS` días o menos para la caducidad.
 - El certificado ya ha caducado.
-- El host no es accesible tras los reintentos.
+- El host no es accesible (tras los reintentos, en la comprobación diaria).
 - Ocurre un error relevante durante la comprobación.
 
-SMTP y Telegram se pueden activar o desactivar de forma independiente con `SMTP_ENABLED` y `TELEGRAM_ENABLED`.
+SMTP y Telegram se pueden activar o desactivar de forma independiente con `SMTP_ENABLED` y `TELEGRAM_ENABLED`. El fallo de un canal o de un chat de Telegram se registra en el log y no detiene a los demás.
 
 Durante una misma ejecución, cada host genera como máximo una notificación. Un certificado caducado no genera además un aviso de próximo a caducar. Como el cron se ejecuta una vez al día, una alerta diaria por host afectado es un compromiso aceptable para una herramienta interna simple.
 
@@ -617,7 +617,7 @@ python -m pip install -e '.[dev]'
 pytest
 ```
 
-Los tests cubren autenticación Bearer, CRUD y validación de hosts, hosts duplicados, CRUD de destinatarios, cálculo de estados de certificado y comportamiento `notify=false` con notificadores mockeados.
+Los tests cubren autenticación Bearer, CRUD y validación de hosts, hosts duplicados, CRUD de destinatarios, cálculo de estados de certificado, comportamiento `notify=false`, reintentos, fallos de notificación y verificación del certificado SMTP.
 
 ### Licencia
 

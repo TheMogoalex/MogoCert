@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 from app.config.settings import Settings
@@ -28,7 +29,7 @@ class SMTPNotifier:
         email.set_content(message)
         with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=20) as smtp:
             if self.settings.smtp_use_tls:
-                smtp.starttls()
+                smtp.starttls(context=ssl.create_default_context())
             password = self.settings.smtp_password.get_secret_value()
             if self.settings.smtp_username and password:
                 smtp.login(self.settings.smtp_username, password)

@@ -45,7 +45,7 @@ def get_telegram_chat_service(chats: SQLAlchemyTelegramChatRepository = Depends(
 
 
 def get_certificate_checker(settings: Settings = Depends(get_settings)) -> SSLCertificateChecker:
-    return SSLCertificateChecker(settings.cert_expiry_threshold_days, settings.retry_delays_seconds)
+    return SSLCertificateChecker(settings.cert_expiry_threshold_days)
 
 
 def get_notification_service(emails: SQLAlchemyNotificationEmailRepository = Depends(get_email_repository), chats: SQLAlchemyTelegramChatRepository = Depends(get_telegram_chat_repository), settings: Settings = Depends(get_settings)) -> NotificationService:
@@ -53,4 +53,5 @@ def get_notification_service(emails: SQLAlchemyNotificationEmailRepository = Dep
 
 
 def get_check_use_case(hosts: SQLAlchemyHostRepository = Depends(get_host_repository), checker: SSLCertificateChecker = Depends(get_certificate_checker), notifications: NotificationService = Depends(get_notification_service)) -> CertificateCheckUseCase:
+    # No retry delays here: an HTTP request must not stay open for minutes. Only the daily check retries.
     return CertificateCheckUseCase(hosts, checker, notifications)

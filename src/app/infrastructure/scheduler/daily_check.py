@@ -24,9 +24,9 @@ def run_daily_check() -> None:
         hosts = SQLAlchemyHostRepository(session)
         emails = SQLAlchemyNotificationEmailRepository(session)
         chats = SQLAlchemyTelegramChatRepository(session)
-        checker = SSLCertificateChecker(settings.cert_expiry_threshold_days, settings.retry_delays_seconds)
+        checker = SSLCertificateChecker(settings.cert_expiry_threshold_days)
         notifications = NotificationService(emails, chats, SMTPNotifier(settings), TelegramNotifier(settings))
-        use_case = CertificateCheckUseCase(hosts, checker, notifications)
+        use_case = CertificateCheckUseCase(hosts, checker, notifications, settings.retry_delays_seconds)
         use_case.run_all_active(notify=True)
     finally:
         session.close()
