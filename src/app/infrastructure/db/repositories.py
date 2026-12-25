@@ -42,13 +42,16 @@ class SQLAlchemyHostRepository:
         row = self.session.scalar(select(HostORM).where(HostORM.hostname == hostname, HostORM.port == port))
         return host_to_domain(row) if row else None
 
-    def update(self, host_id: int, data: dict[str, object]) -> Host:
+    def update(self, host_id: int, data: dict[str, object], clear_check_result: bool = False) -> Host:
         row = self.session.get(HostORM, host_id)
         if row is None:
             raise ResourceNotFoundError("host")
         for field in ("hostname", "port", "description", "active"):
             if field in data:
                 setattr(row, field, data[field])
+        if clear_check_result:
+            for field in ("last_checked_at", "certificate_issued_at", "certificate_expires_at", "certificate_days_remaining", "status", "last_error"):
+                setattr(row, field, None)
         row.updated_at = utc_now()
         try:
             self.session.commit()

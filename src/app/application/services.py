@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from app.application.ports import HostRepository, NotificationEmailRepository, TelegramChatRepository
 from app.domain.enums import CertificateStatus
 from app.domain.exceptions import DuplicateResourceError, ResourceNotFoundError
@@ -32,16 +34,16 @@ class HostService:
             raise ResourceNotFoundError("host")
         return host
 
-    def update_host(self, host_id: int, data: dict[str, object]) -> Host:
+    def update_host(self, host_id: int, data: dict[str, Any]) -> Host:
         existing = self.get_host(host_id)
-        hostname_value = data.get("hostname", existing.hostname)
-        port_value = data.get("port", existing.port)
-        hostname = existing.hostname if hostname_value is None else str(hostname_value)
-        port = existing.port if port_value is None else int(port_value)
+        hostname = data.get("hostname", existing.hostname)
+        port = data.get("port", existing.port)
         duplicate = self.hosts.get_by_hostname_port(hostname, port)
         if duplicate and duplicate.id != host_id:
             raise DuplicateResourceError("host_already_exists", "A host with this hostname and port already exists.")
-        return self.hosts.update(host_id, data)
+        # The stored certificate belongs to the previous address, so it no longer describes this host.
+        address_changed = (hostname, port) != (existing.hostname, existing.port)
+        return self.hosts.update(host_id, data, clear_check_result=address_changed)
 
     def delete_host(self, host_id: int) -> None:
         self.get_host(host_id)
@@ -66,10 +68,9 @@ class NotificationEmailService:
             raise ResourceNotFoundError("notification_email")
         return recipient
 
-    def update_email(self, recipient_id: int, data: dict[str, object]) -> NotificationEmail:
+    def update_email(self, recipient_id: int, data: dict[str, Any]) -> NotificationEmail:
         existing = self.get_email(recipient_id)
-        email_value = data.get("email", existing.email)
-        email = existing.email if email_value is None else str(email_value)
+        email = data.get("email", existing.email)
         duplicate = self.recipients.get_by_email(email)
         if duplicate and duplicate.id != recipient_id:
             raise DuplicateResourceError("email_already_exists", "A notification email with this address already exists.")
@@ -98,10 +99,9 @@ class TelegramChatService:
             raise ResourceNotFoundError("notification_telegram_chat")
         return recipient
 
-    def update_chat(self, recipient_id: int, data: dict[str, object]) -> TelegramChat:
+    def update_chat(self, recipient_id: int, data: dict[str, Any]) -> TelegramChat:
         existing = self.get_chat(recipient_id)
-        chat_id_value = data.get("chat_id", existing.chat_id)
-        chat_id = existing.chat_id if chat_id_value is None else str(chat_id_value)
+        chat_id = data.get("chat_id", existing.chat_id)
         duplicate = self.chats.get_by_chat_id(chat_id)
         if duplicate and duplicate.id != recipient_id:
             raise DuplicateResourceError("telegram_chat_already_exists", "A Telegram chat with this chat ID already exists.")

@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import pytest
+
+from tests.test_certificate_status import FakeChecker
+
+
 def test_hosts_crud(client, auth_headers):
     created = client.post("/hosts", json={"hostname": "Example.com", "description": "Main site"}, headers=auth_headers)
     assert created.status_code == 201
@@ -36,3 +41,15 @@ def test_duplicate_hosts_are_rejected(client, auth_headers):
     second = client.post("/hosts", json={"hostname": "example.com", "port": 443}, headers=auth_headers)
     assert second.status_code == 409
     assert second.json()["error"] == "host_already_exists"
+
+
+@pytest.mark.parametrize(("change", "cleared"), [({"hostname": "other.com"}, True), ({"port": 8443}, True), ({"hostname": "Example.com", "port": 443, "description": "New", "active": False}, False)])
+def test_changing_the_address_clears_the_certificate_state(client, auth_headers, change, cleared):
+    from app.api.dependencies import get_certificate_checker
+    state = ("last_checked_at", "certificate_issued_at", "certificate_expires_at", "certificate_days_remaining", "status")
+    client.app.dependency_overrides[get_certificate_checker] = lambda: FakeChecker()
+    host_id = client.post("/hosts", json={"hostname": "example.com"}, headers=auth_headers).json()["id"]
+    checked = client.post(f"/checks/hosts/{host_id}/run?notify=false", headers=auth_headers).json()
+    assert all(checked[field] is not None for field in state)
+    updated = client.put(f"/hosts/{host_id}", json=change, headers=auth_headers).json()
+    assert [updated[field] for field in state] == [None if cleared else checked[field] for field in state]

@@ -3,12 +3,15 @@ from __future__ import annotations
 import ipaddress
 import re
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from app.domain.enums import CertificateStatus
 
 _HOSTNAME_RE = re.compile(r"^[A-Za-z0-9.-]+$")
+Port = Annotated[int, Field(ge=1, le=65535)]
 
 
 def normalize_hostname(value: str) -> str:
@@ -28,6 +31,17 @@ def normalize_hostname(value: str) -> str:
     if any(not label or len(label) > 63 or label.startswith("-") or label.endswith("-") for label in labels):
         raise ValueError("hostname must be a valid hostname or IP address")
     return hostname
+
+
+class UpdateModel(BaseModel):
+    """Base for partial updates: a field may be omitted, but only the description may be null."""
+
+    @field_validator("hostname", "port", "email", "chat_id", "active", mode="before", check_fields=False)
+    @classmethod
+    def reject_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("must not be null; omit the field to keep its current value")
+        return value
 
 
 class ErrorResponse(BaseModel):
@@ -52,7 +66,7 @@ class MessageResponse(BaseModel):
 
 class HostCreate(BaseModel):
     hostname: str
-    port: int = Field(default=443, ge=1, le=65535)
+    port: Port = 443
     description: str | None = None
     active: bool = True
 
@@ -62,16 +76,16 @@ class HostCreate(BaseModel):
         return normalize_hostname(value)
 
 
-class HostUpdate(BaseModel):
-    hostname: str | None = None
-    port: int | None = Field(default=None, ge=1, le=65535)
+class HostUpdate(UpdateModel):
+    hostname: str | SkipJsonSchema[None] = None
+    port: Port | SkipJsonSchema[None] = None
     description: str | None = None
-    active: bool | None = None
+    active: bool | SkipJsonSchema[None] = None
 
     @field_validator("hostname")
     @classmethod
-    def validate_hostname(cls, value: str | None) -> str | None:
-        return normalize_hostname(value) if value is not None else None
+    def validate_hostname(cls, value: str) -> str:
+        return normalize_hostname(value)
 
 
 class HostRead(BaseModel):
@@ -102,15 +116,15 @@ class NotificationEmailCreate(BaseModel):
         return str(value).lower()
 
 
-class NotificationEmailUpdate(BaseModel):
-    email: EmailStr | None = None
+class NotificationEmailUpdate(UpdateModel):
+    email: EmailStr | SkipJsonSchema[None] = None
     description: str | None = None
-    active: bool | None = None
+    active: bool | SkipJsonSchema[None] = None
 
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, value: EmailStr | None) -> str | None:
-        return str(value).lower() if value is not None else None
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).lower()
 
 
 class NotificationEmailRead(BaseModel):
@@ -137,16 +151,14 @@ class TelegramChatCreate(BaseModel):
         return chat_id
 
 
-class TelegramChatUpdate(BaseModel):
-    chat_id: str | None = None
+class TelegramChatUpdate(UpdateModel):
+    chat_id: str | SkipJsonSchema[None] = None
     description: str | None = None
-    active: bool | None = None
+    active: bool | SkipJsonSchema[None] = None
 
     @field_validator("chat_id")
     @classmethod
-    def validate_chat_id(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
+    def validate_chat_id(cls, value: str) -> str:
         chat_id = value.strip()
         if not chat_id:
             raise ValueError("chat_id is required")

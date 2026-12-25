@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 from app.domain.exceptions import MogoCertError
 
 
 def _clean_validation_errors(errors: list[dict[str, object]]) -> list[dict[str, object]]:
-    return [{key: value for key, value in error.items() if key != "ctx"} for error in errors]
+    # "ctx" and "input" may hold values that JSON cannot represent, such as exceptions or NaN.
+    return [{key: value for key, value in error.items() if key not in {"ctx", "input"}} for error in errors]
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -20,6 +22,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"error": "validation_error", "message": "Invalid request data.", "details": _clean_validation_errors(exc.errors())})
 
+    # Starlette's class also covers the errors raised by the router, such as unknown paths.
     @app.exception_handler(HTTPException)
     async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:
         if isinstance(exc.detail, dict) and "error" in exc.detail and "message" in exc.detail:

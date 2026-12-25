@@ -111,6 +111,8 @@ http://localhost:8000
 
 SQLite data and log files are persisted in the Docker volume mounted at `/data`.
 
+The image includes a health check based on `/health`, so `docker compose ps` shows whether the API and its database are working.
+
 ### API usage
 
 Set a local shell variable for examples:
@@ -166,6 +168,8 @@ curl -X PUT http://localhost:8000/hosts/1 \
   -H "Content-Type: application/json" \
   -d '{"description":"Updated description","active":true}'
 ```
+
+Omitted fields keep their current value. Changing the hostname or port clears the stored certificate state until the next check.
 
 Delete a host:
 
@@ -304,7 +308,7 @@ python -m pip install -e '.[dev]'
 pytest
 ```
 
-The tests cover bearer auth, host CRUD and validation, duplicate hosts, notification recipient CRUD, certificate status calculation, `notify=false` behavior, retries, notification failures, and SMTP certificate verification.
+The tests cover bearer auth, host CRUD and validation, duplicate hosts, notification recipient CRUD, certificate status calculation, `notify=false` behavior, retries, notification failures, SMTP certificate verification, and error responses.
 
 ### License
 
@@ -424,6 +428,8 @@ http://localhost:8000
 
 La base de datos SQLite y los logs se persisten en el volumen Docker montado en `/data`.
 
+La imagen incluye un health check basado en `/health`, así que `docker compose ps` muestra si la API y su base de datos funcionan.
+
 ### Uso de la API
 
 Define una variable local para los ejemplos:
@@ -479,6 +485,8 @@ curl -X PUT http://localhost:8000/hosts/1 \
   -H "Content-Type: application/json" \
   -d '{"description":"Updated description","active":true}'
 ```
+
+Los campos omitidos conservan su valor. Cambiar el hostname o el puerto borra el estado guardado del certificado hasta la siguiente comprobación.
 
 Borrar un host:
 
@@ -617,7 +625,7 @@ python -m pip install -e '.[dev]'
 pytest
 ```
 
-Los tests cubren autenticación Bearer, CRUD y validación de hosts, hosts duplicados, CRUD de destinatarios, cálculo de estados de certificado, comportamiento `notify=false`, reintentos, fallos de notificación y verificación del certificado SMTP.
+Los tests cubren autenticación Bearer, CRUD y validación de hosts, hosts duplicados, CRUD de destinatarios, cálculo de estados de certificado, comportamiento `notify=false`, reintentos, fallos de notificación, verificación del certificado SMTP y respuestas de error.
 
 ### Licencia
 
